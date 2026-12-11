@@ -1,8 +1,11 @@
+import { serializeData } from "@meshsdk/core";
+import { vestingDatumToData } from "@contracts-library/meshjs";
 import { describe, expect, it } from "vitest";
 
 import {
   assertValidSchedule,
   claimableAt,
+  decodeVestingDatum,
   makeDatum,
   vestedQuantity,
   VestingDatum,
@@ -122,5 +125,18 @@ describe("assertValidSchedule rejects malformed schedules", () => {
     };
     expect(() => assertValidSchedule(unsorted)).toThrow();
     expect(() => makeDatum(unsorted)).not.toThrow();
+  });
+});
+
+describe("decodeVestingDatum round-trip", () => {
+  it("decodes key credentials as key (BigInt constructor regression)", () => {
+    const cbor = serializeData(vestingDatumToData(datum));
+    const decoded = decodeVestingDatum(cbor);
+    expect(decoded.beneficiary).toEqual(datum.beneficiary);
+    expect(decoded.locker).toEqual(datum.locker);
+    expect(decoded.vesting).toEqual(datum.vesting);
+    expect(decoded.startTime).toBe(datum.startTime);
+    expect(decoded.endTime).toBe(datum.endTime);
+    expect(decoded.recoveryTime).toBe(datum.recoveryTime);
   });
 });

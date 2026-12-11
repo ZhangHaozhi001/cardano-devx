@@ -35,9 +35,12 @@ function loadMnemonic(): string[] {
   return mnemonic;
 }
 
-const provider = new KoiosProvider(
-  process.env.KOIOS_URL ?? "https://preprod.koios.rest/api/v1",
-);
+// NOTE: KoiosProvider(urlString) sends `Authorization: Bearer undefined`,
+// which Koios rejects with 403 (and Mesh swallows it as empty UTxOs).
+// The network-name constructor without a token sends no auth header.
+const provider = process.env.KOIOS_URL
+  ? new KoiosProvider(process.env.KOIOS_URL)
+  : new KoiosProvider("preprod" as never, undefined as never);
 const wallet = new MeshWallet({
   networkId: 0,
   fetcher: provider,
@@ -52,7 +55,30 @@ const vault = new VestVault({
   wallet,
 });
 
+// Behind a slow egress proxy, axios's default 5s proxy-tunnel timeout kills
+// every Koios request (Mesh then reports empty UTxOs). If a proxy is set,
+// give the tunnel a long timeout. No-op on a normal connection.
+async function setupProxy() {
+  const proxy = process.env.https_proxy ?? process.env.HTTPS_PROXY;
+  if (!proxy) return;
+  try {
+    const { createRequire } = await import("node:module");
+    const { HttpsProxyAgent } = createRequire(import.meta.url)(
+      "https-proxy-agent",
+    );
+    const agent = new HttpsProxyAgent(proxy, { timeout: 180_000 });
+    const instance = (provider as unknown as { _axiosInstance: { defaults: Record<string, unknown> } })
+      ._axiosInstance;
+    instance.defaults.httpsAgent = agent;
+    instance.defaults.proxy = false;
+    instance.defaults.timeout = 180_000;
+  } catch {
+    // https-proxy-agent unavailable: fall back to axios env-proxy handling.
+  }
+}
+
 async function main() {
+  await setupProxy();
   const address = await wallet.getChangeAddress();
   console.log("wallet:", address);
   console.log("vesting script address:", vault.address);
@@ -85,26 +111,31 @@ async function main() {
       recoveryTime: now + 86_400_000,
     };
     const built = await vault.lock(datum);
-    const signed = await built.sign();
-    const txHash = await provider.submitTx(signed);
-    console.log("lock tx:", txHash);
+    await built.sign();
+    await built.submit();
+    console.log("lock tx:", built.txHash);
     console.log("datum:", JSON.stringify(datum, (_, v) =>
       typeof v === "bigint" ? v.toString() : v));
   } else if (cmd === "claim") {
     const ref = process.argv[3]!;
     const [txHash, idx] = ref.split("#");
     const txUtxos = await provider.fetchUTxOs(txHash!);
-    const vestingUtxo = txUtxos.find(
-      (u) => u.output.outputIndex === Number(idx ?? 0) && u.output.plutusData,
-    ) ?? txUtxos.find((u) => u.output.plutusData);
+    const vestingUtxo =
+      txUtxos.find(
+        (u) =>
+          u.output.address === vault.address &&
+          u.output.plutusData &&
+          (idx === undefined || u.output.outputIndex === Number(idx)),
+      ) ?? txUtxos.find((u) => u.output.address === vault.address && u.output.plutusData);
     if (!vestingUtxo) throw new Error("vesting UTxO not found");
     const built = await vault.claim(vestingUtxo, Date.now());
-    const signed = await built.sign();
-    console.log("claim tx:", await provider.submitTx(signed));
+    await built.sign();
+    await built.submit();
+    console.log("claim tx:", built.txHash);
   }
 }
 
 main().catch((e) => {
-  console.error(e);
+  console.error(e?.stack ?? e);
   process.exit(1);
 });

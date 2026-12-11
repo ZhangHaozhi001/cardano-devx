@@ -67,7 +67,8 @@ flowchart LR
 | Our wrapper validator script hash | `24aca801682b5b5fbd08a0eefe682aa04f4101f29001207ae408fc03` |
 | Our wrapper validator address (preprod) | `addr_test1wqj2e2qpdq44khaapzswalng92sy7sgp72gqzgr6usy0cqc6n9tus` |
 | Gift-card mint policy id (scaffold example) | see `blueprint/plutus.json` (`giftcard.gift_card.mint`) |
-| Preprod lock tx | _pending faucet funding — see `off-chain/scripts/preprod-deploy.ts`_ |
+| Preprod lock tx (5 ADA, 1-hour schedule) | [`fcf90b35c47de3c99b5684e770a48932bb599e6c29f8afa57289f638ed33c735`](https://preprod.cardanoscan.io/transaction/fcf90b35c47de3c99b5684e770a48932bb599e6c29f8afa57289f638ed33c735) |
+| Preprod partial-claim tx | [`79f95f5471653217a90f96e8237711f3b7b8afd1d59e0e8718d660d0972586a2`](https://preprod.cardanoscan.io/transaction/79f95f5471653217a90f96e8237711f3b7b8afd1d59e0e8718d660d0972586a2) |
 
 ## Quick start
 

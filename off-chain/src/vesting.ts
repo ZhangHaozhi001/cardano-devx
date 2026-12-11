@@ -68,7 +68,8 @@ type PlutusJson = {
 
 function decodeCredential(json: PlutusJson): VestingDatum["beneficiary"] {
   return {
-    kind: json.constructor === 0 ? "key" : "script",
+    // deserializeDatum yields BigInt constructors (0n), not numbers.
+    kind: Number(json.constructor) === 0 ? "key" : "script",
     hash: json.fields[0]!.bytes!,
   };
 }
