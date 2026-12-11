@@ -156,3 +156,12 @@ Threat model and invariants are specified in `spec/vestvault.md`. In short:
 - A schedule whose bundle is under-funded at lock time vests against the
   datum totals; the builder rejects under-funded locks, but a hand-crafted
   lock can still create a position that only pays out what it holds.
+- **Devnet e2e environment note**: `just test-integration` needs Yaci DevKit
+  component downloads (cardano-node / yaci-store / yano, ~550 MB) and free
+  ports 3001 / 8090 / 8080 / 10000 / 12798. In the authors' sandboxed CI
+  (egress proxy, no direct internet) the component download stalls and
+  yaci-cli's port check false-positives on free ports, so the devnet leg
+  could not be run green there; on-chain (aiken 15/15) and off-chain
+  (vitest 24 passed) legs pass, and the same lock/claim flow is proven
+  live on preprod (txs above). On a normal machine:
+  `npm i -g @bloxbean/yaci-devkit && just test` runs the full suite.
