@@ -35,3 +35,27 @@ Redeemers: `Claim` (constructor 0), `Cancel` (constructor 1).
    after `endTime`, so unvested funds cannot be clawed back early.
 4. Malformed datum (bad schedule/bundle) cannot be claimed; a valid-schedule
    bundle remains locker-recoverable after recovery.
+
+## Threat model
+
+Adversaries: a beneficiary trying to extract unvested funds; a locker trying
+to claw back early; a third party griefing positions; a careless locker
+creating an unclaimable schedule.
+
+| Attack | Defence | Test |
+|---|---|---|
+| Claim more than vested | floored `vested_quantity`, remainder must stay locked | `fail_claim_more_than_vested` |
+| Claim before start | vested = 0 at/before `startTime` | `fail_claim_before_start`, `fail_claim_at_start_takes_one` |
+| Tamper continuation datum (swap beneficiary) | continuation must reproduce address **and** datum verbatim | `fail_claim_tampered_continuation_datum` |
+| Merge instances / double-satisfaction | k shared inputs ⇒ k separate full-remainder continuations | `fail_claim_merged_continuation`, `claim_two_instances_two_continuations` |
+| Short one asset of a bundle | remainder checked per asset | `fail_claim_multi_asset_token_short` |
+| Push junk tokens / reference script into continuation | continuation cleanliness check | `fail_claim_continuation_with_junk_token` |
+| Duplicate asset in bundle | strictly-sorted bundle re-checked on-chain | `fail_claim_duplicate_asset_bundle` |
+| Malformed schedule datum | `start < end < recovery` re-checked; builder rejects at lock | `fail_claim_malformed_schedule`, `fail_cancel_recovery_not_after_end` |
+| Locker claws back early | cancel validity entirely after `recoveryTime > endTime` | `fail_cancel_before_recovery` |
+| Wrong / absent signer | credential authorization on both paths | `fail_claim_wrong_signer`, `fail_cancel_wrong_signer`, `fail_claim_no_signer`, `fail_cancel_no_signer` |
+
+Residual risks: ContractsLibrary is pre-release and unaudited (pinned
+versions; audit before mainnet value). No cliff support — emulate via
+`startTime`. A hand-crafted under-funded lock pays out only what it holds;
+the builder path rejects under-funding.

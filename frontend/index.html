@@ -4,47 +4,71 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VestVault — linear vesting on Cardano</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>V</text></svg>">
+<meta name="description" content="Linear token/ADA vesting for teams and DAOs on Cardano, built on ContractsLibrary. Partial claims, locker recovery, no custodian.">
 <style>
-  body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 880px; padding: 0 1rem; line-height: 1.5; }
-  code { background: #f0f0f0; padding: 0 .3em; border-radius: 4px; word-break: break-all; }
-  .card { border: 1px solid #ddd; border-radius: 12px; padding: 1rem 1.25rem; margin: 1rem 0; }
-  .bar { height: 10px; background: #eee; border-radius: 5px; overflow: hidden; }
-  .bar > div { height: 100%; background: #2b7fff; }
-  label { display: block; margin: .5rem 0 .2rem; font-size: .9em; color: #444; }
-  input { width: 100%; padding: .45rem; box-sizing: border-box; }
-  button { margin-top: .8rem; padding: .5rem 1.2rem; }
+  :root { --ink:#14213d; --muted:#5a6a85; --line:#dbe2ef; --accent:#2b7fff; --ok:#0a7d4f; --warn:#b25e09; --bg:#f7f9fd; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, sans-serif; margin: 0 auto; max-width: 880px; padding: 2rem 1rem 3rem; line-height: 1.55; color: var(--ink); background: var(--bg); }
+  h1 { margin: 0 0 .25rem; font-size: 2rem; }
+  h2 { margin: 0 0 .6rem; font-size: 1.15rem; }
+  .tagline { color: var(--muted); margin-top: 0; }
+  code { background: #eaf0fa; padding: .05em .35em; border-radius: 4px; word-break: break-all; font-size: .92em; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 1.1rem 1.25rem; margin: 1rem 0; }
+  .bar { height: 10px; background: #e8edf6; border-radius: 5px; overflow: hidden; margin: .4rem 0; }
+  .bar > div { height: 100%; background: var(--accent); transition: width .4s; }
+  .badge { display: inline-block; padding: .1rem .55rem; border-radius: 999px; font-size: .8rem; font-weight: 600; }
+  .badge.vesting { background: #e3eeff; color: #1559c7; }
+  .badge.vested { background: #dcf3e8; color: var(--ok); }
+  .badge.recoverable { background: #fdeedd; color: var(--warn); }
+  .badge.sample { background: #eee; color: #555; }
+  .nums { display: flex; gap: 1.5rem; flex-wrap: wrap; margin: .5rem 0; }
+  .nums div b { display: block; font-size: 1.15rem; }
+  .nums div span { color: var(--muted); font-size: .82rem; }
+  label { display: block; margin: .6rem 0 .2rem; font-size: .9rem; color: var(--muted); }
+  input { width: 100%; padding: .5rem; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+  button { margin-top: .8rem; padding: .55rem 1.2rem; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  button.secondary { background: #e8edf6; color: var(--ink); }
+  button:disabled { opacity: .55; cursor: wait; }
+  .muted { color: var(--muted); font-size: .92rem; }
+  .err { color: #b3261e; }
+  footer { color: var(--muted); font-size: .9rem; margin-top: 2rem; }
 </style>
 </head>
 <body>
 <h1>VestVault</h1>
-<p>Linear token/ADA vesting for teams and DAOs, built on the
+<p class="tagline">Linear token/ADA vesting for teams &amp; DAOs on Cardano — partial
+claims, locker recovery after the schedule, no custodian, no admin key. Built on the
 <a href="https://github.com/input-output-hk/contracts-library">ContractsLibrary</a>
-linear-vesting contract. A locker locks a bundle; the beneficiary claims the
-vested portion in partial claims (the remainder stays locked); after the
-recovery time the locker can reclaim what is left.</p>
+linear-vesting contract.</p>
 
 <div class="card">
   <h2>Live vesting UTxOs (preprod)</h2>
-  <p>Script address: <code id="addr">addr_test1wq3dukum8kmu960hemu584wg5mnxwxf3zsege9nkya4ghvg0mmkaq</code></p>
-  <p>Provider: <code id="provider">https://preprod.koios.rest/api/v1</code>
-  (override with <code>?provider=https://…</code> — any Koios-compatible
-  endpoint; bring your own provider key via your endpoint).</p>
+  <p class="muted">Script address: <code id="addr">addr_test1wq3dukum8kmu960hemu584wg5mnxwxf3zsege9nkya4ghvg0mmkaq</code><br>
+  Provider: <code id="provider">https://preprod.koios.rest/api/v1</code>
+  (override with <code>?provider=https://…</code> — any Koios-compatible endpoint).</p>
   <button id="refresh">Refresh from chain</button>
-  <div id="utxos"><p>Loading…</p></div>
+  <button id="sample" class="secondary">Preview with a sample schedule</button>
+  <div id="utxos"><p class="muted">Loading…</p></div>
 </div>
 
 <div class="card">
   <h2>Schedule calculator</h2>
-  <label>Total amount (ADA) <input id="total" type="number" value="1000"></label>
+  <label>Total amount (ADA) <input id="total" type="number" value="1000" min="0" step="any"></label>
   <label>Start <input id="start" type="datetime-local"></label>
   <label>End <input id="end" type="datetime-local"></label>
   <button id="calc">Calculate vested now</button>
-  <p id="calcOut"></p>
+  <p id="calcOut" class="muted">Vesting is linear and floored: it never releases more than has vested.</p>
 </div>
 
-<p>Lock / claim / cancel transactions are built with the MeshJS bindings in
-<code>off-chain/src/vesting.ts</code> (ContractsLibrary
-<code>lockParts</code>/<code>claimParts</code>/<code>cancelParts</code>).</p>
+<footer>
+  Lock / claim / cancel transactions are built with the MeshJS bindings in
+  <code>off-chain/src/vesting.ts</code> (ContractsLibrary
+  <code>lockParts</code> / <code>claimParts</code> / <code>cancelParts</code>);
+  the on-chain wrapper validator and its tests live in
+  <code>on-chain/validators/vest_vault.ak</code>. See <code>spec/vestvault.md</code>
+  for the protocol and threat model.
+</footer>
 
 <script>
 const params = new URLSearchParams(location.search);
@@ -52,58 +76,139 @@ const PROVIDER = params.get("provider") || "https://preprod.koios.rest/api/v1";
 const ADDRESS = "addr_test1wq3dukum8kmu960hemu584wg5mnxwxf3zsege9nkya4ghvg0mmkaq";
 document.getElementById("provider").textContent = PROVIDER;
 
+// Mirror of the on-chain vested_quantity: linear, floored, clamped.
 function vested(total, start, end, now) {
-  if (now <= start) return 0;
+  if (now <= start) return 0n;
   if (now >= end) return total;
-  return Math.floor(total * (now - start) / (end - start));
+  return (total * BigInt(now - start)) / BigInt(end - start);
+}
+const fmtAda = (lovelace) =>
+  (Number(lovelace) / 1e6).toLocaleString(undefined, { maximumFractionDigits: 6 }) + " ADA";
+const short = (hex) => hex ? hex.slice(0, 8) + "…" + hex.slice(-6) : "?";
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function statusOf(start, end, recovery, now) {
+  if (now > recovery) return ["recoverable", "Recoverable by locker"];
+  if (now >= end) return ["vested", "Fully vested — claimable in full"];
+  if (now <= start) return ["vesting", "Not started yet"];
+  return ["vesting", "Vesting"];
+}
+
+// One vesting position. `bundle` = [{policy, name, total}] from the datum;
+// `locked` = Map unit -> quantity actually held by the UTxO.
+function positionCard({ title, badge, bundle, locked, beneficiary, locker, start, end, recovery }) {
+  const now = Date.now();
+  const [cls, label] = statusOf(start, end, recovery, now);
+  const pct = Math.max(0, Math.min(100, (now - start) / (end - start) * 100));
+  const rows = bundle.map((a) => {
+    const unit = a.policy + a.name;
+    const held = locked.get(unit) ?? 0n;
+    const keep = a.total - vested(a.total, start, end, now);
+    const claimable = held > keep ? held - keep : 0n;
+    const name = a.policy === "" ? "ADA" : short(a.policy) + "/" + esc(a.name);
+    const fmt = a.policy === "" ? fmtAda : (q) => q.toLocaleString() + " units";
+    return `<div><b>${fmt(claimable)}</b><span>claimable now (${name})</span></div>
+            <div><b>${fmt(held)}</b><span>still locked of ${fmt(a.total)} total</span></div>`;
+  }).join("");
+  const next = now < start ? `Starts ${new Date(start).toLocaleString()}`
+    : now < end ? `Fully vested ${new Date(end).toLocaleString()}`
+    : now <= recovery ? `Locker recovery opens ${new Date(recovery).toLocaleString()}`
+    : `Recovery opened ${new Date(recovery).toLocaleString()}`;
+  return `<div class="card">
+    <p><code>${esc(title)}</code> <span class="badge ${cls}">${label}</span>${badge || ""}</p>
+    <div class="bar"><div style="width:${pct.toFixed(1)}%"></div></div>
+    <p class="muted">${pct.toFixed(1)}% of schedule elapsed · ${next}</p>
+    <div class="nums">${rows}</div>
+    <p class="muted">Beneficiary <code>${short(beneficiary)}</code> · Locker <code>${short(locker)}</code><br>
+    Schedule ${new Date(start).toISOString()} → ${new Date(end).toISOString()}</p>
+  </div>`;
+}
+
+function datumOf(u) {
+  const d = u.inline_datum && u.inline_datum.value;
+  if (!d || !d.fields || d.fields.length !== 6) return null;
+  const cred = (f) => f.fields && f.fields[0] && f.fields[0].bytes;
+  return {
+    beneficiary: cred(d.fields[0]),
+    locker: cred(d.fields[1]),
+    bundle: (d.fields[2].list || []).map((a) => ({
+      policy: a.fields[0].bytes || "",
+      name: a.fields[1].bytes || "",
+      total: BigInt(a.fields[2].int),
+    })),
+    start: Number(d.fields[3].int),
+    end: Number(d.fields[4].int),
+    recovery: Number(d.fields[5].int),
+  };
 }
 
 async function refresh() {
   const el = document.getElementById("utxos");
-  el.innerHTML = "<p>Loading…</p>";
+  const btn = document.getElementById("refresh");
+  btn.disabled = true;
+  el.innerHTML = "<p class='muted'>Loading…</p>";
   try {
     const res = await fetch(PROVIDER + "/address_utxos", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ _addresses: [ADDRESS], _extended: true }),
     });
+    if (!res.ok) throw new Error("provider HTTP " + res.status);
     const utxos = await res.json();
     if (!Array.isArray(utxos) || utxos.length === 0) {
-      el.innerHTML = "<p>No vesting UTxOs locked yet.</p>";
+      el.innerHTML = `<p>No vesting UTxOs locked at this address yet.</p>
+        <p class="muted">Create one with the preprod demo script
+        (<code>off-chain/scripts/preprod-deploy.ts lock</code>), or use
+        “Preview with a sample schedule” to see how a position renders.</p>`;
       return;
     }
-    const now = Date.now();
     el.innerHTML = utxos.map((u) => {
-      const ada = Number(u.value) / 1e6;
-      const d = u.inline_datum && u.inline_datum.value;
-      let detail = "";
-      if (d && d.fields && d.fields.length === 6) {
-        const start = Number(d.fields[3].int), end = Number(d.fields[4].int);
-        const recovery = Number(d.fields[5].int);
-        const pct = Math.max(0, Math.min(100, (now - start) / (end - start) * 100));
-        detail = `<p>Schedule: ${new Date(start).toISOString()} → ${new Date(end).toISOString()}
-          · recovery after ${new Date(recovery).toISOString()}</p>
-          <div class="bar"><div style="width:${pct.toFixed(1)}%"></div></div>
-          <p>${pct.toFixed(1)}% of schedule elapsed</p>`;
-      }
-      return `<div class="card"><p><code>${u.tx_hash}#${u.tx_index}</code></p>
-        <p>Locked: <b>${ada} ADA</b></p>${detail}</div>`;
+      const d = datumOf(u);
+      if (!d) return `<div class="card"><p><code>${esc(u.tx_hash)}#${u.tx_index}</code></p>
+        <p>Locked: <b>${fmtAda(BigInt(u.value))}</b> (datum not a vesting datum)</p></div>`;
+      const locked = new Map([["", BigInt(u.value)]]);
+      for (const a of u.asset_list || []) locked.set(a.policy_id + a.asset_name, BigInt(a.quantity));
+      return positionCard({ title: `${u.tx_hash}#${u.tx_index}`, locked, ...d });
     }).join("");
   } catch (e) {
-    el.innerHTML = "<p>Provider unreachable: " + e + "</p>";
+    el.innerHTML = `<p class="err">Provider unreachable (${esc(e.message || e)}).
+      Check the <code>?provider=</code> endpoint and refresh.</p>`;
+  } finally {
+    btn.disabled = false;
   }
 }
 document.getElementById("refresh").onclick = refresh;
 refresh();
 
+// Local-only sample so the position UI is visible before the first lock lands.
+// Clearly badged; never presented as chain data.
+document.getElementById("sample").onclick = () => {
+  const now = Date.now(), day = 86400e3;
+  document.getElementById("utxos").innerHTML = positionCard({
+    title: "sample position (local preview, not on-chain)",
+    badge: ' <span class="badge sample">sample</span>',
+    bundle: [{ policy: "", name: "", total: 12000_000000n }],
+    locked: new Map([["", 12000_000000n]]),
+    beneficiary: "11111111111111111111111111111111111111111111111111111111",
+    locker: "44444444444444444444444444444444444444444444444444444444",
+    start: now - 90 * day, end: now + 270 * day, recovery: now + 300 * day,
+  });
+};
+
+// Calculator defaults: start today, end one year out.
+const toLocal = (t) => new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+document.getElementById("start").value = toLocal(Date.now());
+document.getElementById("end").value = toLocal(Date.now() + 365 * 86400e3);
 document.getElementById("calc").onclick = () => {
+  const out = document.getElementById("calcOut");
   const total = Number(document.getElementById("total").value);
   const start = new Date(document.getElementById("start").value).getTime();
   const end = new Date(document.getElementById("end").value).getTime();
-  const now = Date.now();
-  const v = vested(total * 1e6, start, end, now) / 1e6;
-  document.getElementById("calcOut").textContent =
-    `Vested now: ${v} ADA of ${total} ADA (${(v / total * 100).toFixed(2)}%)`;
+  if (!(total > 0)) { out.textContent = "Enter a total above zero."; return; }
+  if (!(start < end)) { out.textContent = "Start must be before end (the validator rejects malformed schedules)."; return; }
+  const v = Number(vested(BigInt(Math.round(total * 1e6)), start, end, Date.now())) / 1e6;
+  out.textContent = `Vested now: ${v.toLocaleString(undefined, { maximumFractionDigits: 6 })} ADA of ${total} ADA (${(v / total * 100).toFixed(2)}%). The rest stays locked until it vests.`;
 };
 </script>
 </body>

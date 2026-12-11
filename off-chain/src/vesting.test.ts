@@ -74,3 +74,53 @@ describe("assertValidSchedule / makeDatum", () => {
     expect(sorted.vesting[0]!.policyId).toBe("");
   });
 });
+
+describe("claimableAt boundaries (polish round)", () => {
+  it("is zero before start and everything after end", () => {
+    const locked = new Map([["", 100n]]);
+    expect(claimableAt(datum, locked, 500).get("")).toBe(0n);
+    expect(claimableAt(datum, locked, 1000).get("")).toBe(0n);
+    expect(claimableAt(datum, locked, 2000).get("")).toBe(100n);
+    expect(claimableAt(datum, locked, 9999).get("")).toBe(100n);
+  });
+  it("handles multi-asset bundles per asset", () => {
+    const multi: VestingDatum = {
+      ...datum,
+      vesting: [
+        { policyId: "", assetName: "", total: 100n },
+        { policyId: "aa".repeat(28), assetName: "5656", total: 40n },
+      ],
+    };
+    const locked = new Map([
+      ["", 100n],
+      ["aa".repeat(28) + "5656", 40n],
+    ]);
+    const out = claimableAt(multi, locked, 1500);
+    expect(out.get("")).toBe(50n);
+    expect(out.get("aa".repeat(28) + "5656")).toBe(20n);
+  });
+  it("never goes negative when locked is below the remainder", () => {
+    const locked = new Map([["", 10n]]);
+    expect(claimableAt(datum, locked, 1500).get("")).toBe(0n);
+  });
+});
+
+describe("assertValidSchedule rejects malformed schedules", () => {
+  it("start not before end", () => {
+    expect(() => assertValidSchedule({ ...datum, startTime: 2000 })).toThrow();
+    expect(() =>
+      assertValidSchedule({ ...datum, startTime: 3000, endTime: 2000 }),
+    ).toThrow();
+  });
+  it("unsorted bundle is rejected until makeDatum sorts it", () => {
+    const unsorted: VestingDatum = {
+      ...datum,
+      vesting: [
+        { policyId: "aa".repeat(28), assetName: "00", total: 5n },
+        { policyId: "", assetName: "", total: 100n },
+      ],
+    };
+    expect(() => assertValidSchedule(unsorted)).toThrow();
+    expect(() => makeDatum(unsorted)).not.toThrow();
+  });
+});
