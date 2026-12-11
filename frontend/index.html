@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VestVault — linear vesting on Cardano</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 880px; padding: 0 1rem; line-height: 1.5; }
+  code { background: #f0f0f0; padding: 0 .3em; border-radius: 4px; word-break: break-all; }
+  .card { border: 1px solid #ddd; border-radius: 12px; padding: 1rem 1.25rem; margin: 1rem 0; }
+  .bar { height: 10px; background: #eee; border-radius: 5px; overflow: hidden; }
+  .bar > div { height: 100%; background: #2b7fff; }
+  label { display: block; margin: .5rem 0 .2rem; font-size: .9em; color: #444; }
+  input { width: 100%; padding: .45rem; box-sizing: border-box; }
+  button { margin-top: .8rem; padding: .5rem 1.2rem; }
+</style>
+</head>
+<body>
+<h1>VestVault</h1>
+<p>Linear token/ADA vesting for teams and DAOs, built on the
+<a href="https://github.com/input-output-hk/contracts-library">ContractsLibrary</a>
+linear-vesting contract. A locker locks a bundle; the beneficiary claims the
+vested portion in partial claims (the remainder stays locked); after the
+recovery time the locker can reclaim what is left.</p>
+
+<div class="card">
+  <h2>Live vesting UTxOs (preprod)</h2>
+  <p>Script address: <code id="addr">addr_test1wq3dukum8kmu960hemu584wg5mnxwxf3zsege9nkya4ghvg0mmkaq</code></p>
+  <p>Provider: <code id="provider">https://preprod.koios.rest/api/v1</code>
+  (override with <code>?provider=https://…</code> — any Koios-compatible
+  endpoint; bring your own provider key via your endpoint).</p>
+  <button id="refresh">Refresh from chain</button>
+  <div id="utxos"><p>Loading…</p></div>
+</div>
+
+<div class="card">
+  <h2>Schedule calculator</h2>
+  <label>Total amount (ADA) <input id="total" type="number" value="1000"></label>
+  <label>Start <input id="start" type="datetime-local"></label>
+  <label>End <input id="end" type="datetime-local"></label>
+  <button id="calc">Calculate vested now</button>
+  <p id="calcOut"></p>
+</div>
+
+<p>Lock / claim / cancel transactions are built with the MeshJS bindings in
+<code>off-chain/src/vesting.ts</code> (ContractsLibrary
+<code>lockParts</code>/<code>claimParts</code>/<code>cancelParts</code>).</p>
+
+<script>
+const params = new URLSearchParams(location.search);
+const PROVIDER = params.get("provider") || "https://preprod.koios.rest/api/v1";
+const ADDRESS = "addr_test1wq3dukum8kmu960hemu584wg5mnxwxf3zsege9nkya4ghvg0mmkaq";
+document.getElementById("provider").textContent = PROVIDER;
+
+function vested(total, start, end, now) {
+  if (now <= start) return 0;
+  if (now >= end) return total;
+  return Math.floor(total * (now - start) / (end - start));
+}
+
+async function refresh() {
+  const el = document.getElementById("utxos");
+  el.innerHTML = "<p>Loading…</p>";
+  try {
+    const res = await fetch(PROVIDER + "/address_utxos", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ _addresses: [ADDRESS], _extended: true }),
+    });
+    const utxos = await res.json();
+    if (!Array.isArray(utxos) || utxos.length === 0) {
+      el.innerHTML = "<p>No vesting UTxOs locked yet.</p>";
+      return;
+    }
+    const now = Date.now();
+    el.innerHTML = utxos.map((u) => {
+      const ada = Number(u.value) / 1e6;
+      const d = u.inline_datum && u.inline_datum.value;
+      let detail = "";
+      if (d && d.fields && d.fields.length === 6) {
+        const start = Number(d.fields[3].int), end = Number(d.fields[4].int);
+        const recovery = Number(d.fields[5].int);
+        const pct = Math.max(0, Math.min(100, (now - start) / (end - start) * 100));
+        detail = `<p>Schedule: ${new Date(start).toISOString()} → ${new Date(end).toISOString()}
+          · recovery after ${new Date(recovery).toISOString()}</p>
+          <div class="bar"><div style="width:${pct.toFixed(1)}%"></div></div>
+          <p>${pct.toFixed(1)}% of schedule elapsed</p>`;
+      }
+      return `<div class="card"><p><code>${u.tx_hash}#${u.tx_index}</code></p>
+        <p>Locked: <b>${ada} ADA</b></p>${detail}</div>`;
+    }).join("");
+  } catch (e) {
+    el.innerHTML = "<p>Provider unreachable: " + e + "</p>";
+  }
+}
+document.getElementById("refresh").onclick = refresh;
+refresh();
+
+document.getElementById("calc").onclick = () => {
+  const total = Number(document.getElementById("total").value);
+  const start = new Date(document.getElementById("start").value).getTime();
+  const end = new Date(document.getElementById("end").value).getTime();
+  const now = Date.now();
+  const v = vested(total * 1e6, start, end, now) / 1e6;
+  document.getElementById("calcOut").textContent =
+    `Vested now: ${v} ADA of ${total} ADA (${(v / total * 100).toFixed(2)}%)`;
+};
+</script>
+</body>
+</html>

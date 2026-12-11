@@ -49,3 +49,9 @@ clean:
     just -f devnet/Justfile clean
     rm -f blueprint/plutus.json
     @echo '{{BOLD + GREEN}}✓ Clean complete{{NORMAL}}'
+
+# Run the VestVault frontend against preprod (static page + Koios provider).
+# Override the provider with ?provider=<url> in the browser.
+frontend:
+    @echo "VestVault frontend: http://localhost:8090 (preprod via Koios)"
+    @python3 -m http.server 8090 --directory frontend
