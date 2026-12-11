@@ -18,6 +18,8 @@ validator over the same library predicates with its own test suite.
 
 **Team:** 0xMogul (solo)
 
+**Pitch:** see [`PITCH.pdf`](PITCH.pdf) in this repository (business case, pricing sketch, mainnet roadmap).
+
 ![VestVault dashboard](frontend/screenshot.png)
 
 ## Why VestVault / how it differs
@@ -49,7 +51,7 @@ flowchart LR
 
 - **Technical execution** — Aiken wrapper validator over library predicates,
   MeshJS bindings, Yaci devnet e2e, preprod deployment script; 28 on-chain
-  checks + 23 off-chain tests green.
+  checks + 24 off-chain tests green.
 - **Innovation** — bundle vesting with partial claims and pinned-instance
   continuations as a DAO-treasury product, not a cliff demo.
 - **Completion** — one-command frontend vs preprod, calculator, sample
@@ -161,7 +163,7 @@ Threat model and invariants are specified in `spec/vestvault.md`. In short:
   ports 3001 / 8090 / 8080 / 10000 / 12798. In the authors' sandboxed CI
   (egress proxy, no direct internet) the component download stalls and
   yaci-cli's port check false-positives on free ports, so the devnet leg
-  could not be run green there; on-chain (aiken 15/15) and off-chain
+  could not be run green there; on-chain (aiken 28/28) and off-chain
   (vitest 24 passed) legs pass, and the same lock/claim flow is proven
   live on preprod (txs above). On a normal machine:
   `npm i -g @bloxbean/yaci-devkit && just test` runs the full suite.
